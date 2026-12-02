@@ -47,11 +47,3 @@ downsampled_data <- data[sample(nrow(data), 25000), ]
 # 3. On enlève les colonnes techniques pour ne garder que les 31 marqueurs biologiques
 colonnes_a_enlever <- c("Time", "Cell_length", "Dead", "Beads", "Cells", "sample", "timepoint", "macaque")
 cleaned_data <- downsampled_data[, !colnames(downsampled_data) %in% colonnes_a_enlever]
-
-# 6. Down-sampling (25 000 cellules prises au hasard sur les 45 fichiers)
-set.seed(123)
-downsampled_data <- data[sample(nrow(data), 25000), ]
-
-# On garde uniquement les 31 marqueurs biologiques (on enlève Time, sample et les colonnes techniques)
-colonnes_techniques <- c("Time", "sample", "Cell_length", "Cells", "Dead", "Beads")
-cleaned_data <- downsampled_data[, !colnames(downsampled_data) %in% colonnes_techniques]
