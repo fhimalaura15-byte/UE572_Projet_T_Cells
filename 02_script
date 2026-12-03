@@ -1,4 +1,64 @@
-# Script 2 : Heatmap des phénotypes + Abondance + Statistiques Prime vs Boost
-library(pheatmap) 
-# 1. CHARGEMENT DES DONNÉES DU SCRIPT 1
-res <- readRDS("./03_results/res_tSNE_UMAP.rds")
+# ==============================================================================
+# UE 5BM572 - Projet T cells 
+# Script 2 : Heatmap CellVizR
+# ==============================================================================
+library(CellVizR)
+library(ggplot2)
+library(pheatmap)
+library(gridExtra)
+
+# ------------------------------------------------------------------------------
+# 1. IMPORT & RECONSTITUTION DE L'OBJET CellVizR 
+# ------------------------------------------------------------------------------
+fcs_files <- list.files("./02_data", pattern = "\\.fcs$",
+                        full.names = TRUE, recursive = TRUE)
+
+marqueurs_techniques <- c("Cell_length", "Dead", "Beads", "Cells", "Time")
+marqueurs_exclus     <- c("CD45RA", "CD197", "CD62L", "CD95", "CD127",
+                          "FoxP3", "CD279", "CD185", "CD195", "CD107a")
+
+# Import (target.percent = 0.025 donne ~25 000 cellules comme ton Script 1)
+set.seed(123)
+DataCell <- import(fcs_files,
+                   filetype = "fcs",
+                   transform = "arcsinh",
+                   exclude.markers = c(marqueurs_techniques, marqueurs_exclus),
+                   d.method = "uniform",
+                   parameters.method = list("target.percent" = 0.025))
+
+# Métadonnées (individual, condition, timepoint)
+metadata <- data.frame(individual = gsub("\\.fcs$", "", basename(fcs_files)))
+metadata$condition <- sapply(strsplit(metadata$individual, "_"), function(x) x[1])
+metadata$timepoint <- sapply(strsplit(metadata$individual, "_"), function(x) x[1])
+rownames(metadata) <- metadata$individual
+
+DataCell <- assignMetadata(DataCell, metadata = metadata)
+
+# UMAP et Clustering (50 clusters)
+set.seed(123)
+DataCell <- generateManifold(DataCell, method = "UMAP")
+
+set.seed(123)
+DataCell <- identifyClusters(DataCell,
+                             space = "manifold",
+                             method = "kmeans",
+                             centers = 50,
+                             iter.max = 100)
+
+# ------------------------------------------------------------------------------
+# 2. HEATMAPS & MÉTA-CLUSTERS 
+# ------------------------------------------------------------------------------
+# Heatmap simple des 50 clusters
+hm.exp <- plotHmExpressions(DataCell)
+
+pdf("./03_results/07_heatmap_expressions_CellVizR.pdf", width = 14, height = 10)
+gridExtra::grid.arrange(hm.exp)
+dev.off()
+
+# Heatmaps avec méta-clusters (6, 8, 10)
+for (k in c(6, 8, 10)) {
+  hm.meta <- plotHmExpressions(DataCell, metaclusters = k)
+  pdf(paste0("./03_results/08_heatmap_", k, "_metaclusters.pdf"), width = 14, height = 10)
+  gridExtra::grid.arrange(hm.meta)
+  dev.off()
+}
