@@ -1,0 +1,4 @@
+# Script 2 : Heatmap des phénotypes + Abondance + Statistiques Prime vs Boost
+library(pheatmap) 
+# 1. CHARGEMENT DES DONNÉES DU SCRIPT 1
+res <- readRDS("./03_results/res_tSNE_UMAP.rds")
