@@ -53,10 +53,12 @@ data$timepoint <- factor(data$timepoint, levels = ordre_tp)
 # ------------------------------------------------------------------------------
 set.seed(123)
 downsampled_data <- data[sample(nrow(data), 25000), ]
-
-colonnes_techniques <- c("Time", "Cell_length", "Dead", "Beads", "Cells")
-colonnes_exclues    <- c(colonnes_techniques, "sample", "timepoint", "macaque", "CD3", "CD4", "CD8")
-
+exclude_markers <- c(
+  "Time", "Cell_length", "Dead", "Beads", "Cells",
+  "CD3", "CD4", "CD8",
+  "CD45RA", "CD197", "CD62L", "CD95", "CD127", 
+  "FoxP3", "CD279", "CD185", "CD195", "CD107a"
+)
 cleaned_data <- downsampled_data[, !colnames(downsampled_data) %in% colonnes_exclues]
 
 # ------------------------------------------------------------------------------
