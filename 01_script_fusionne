@@ -53,13 +53,19 @@ data$timepoint <- factor(data$timepoint, levels = ordre_tp)
 # ------------------------------------------------------------------------------
 set.seed(123)
 downsampled_data <- data[sample(nrow(data), 25000), ]
-exclude_markers <- c(
-  "Time", "Cell_length", "Dead", "Beads", "Cells",
-  "CD3", "CD4", "CD8",
-  "CD45RA", "CD197", "CD62L", "CD95", "CD127", 
-  "FoxP3", "CD279", "CD185", "CD195", "CD107a"
-)
-cleaned_data <- downsampled_data[, !colnames(downsampled_data) %in% colonnes_exclues]
+
+colonnes_techniques <- c("Time", "Cell_length", "Dead", "Beads", "Cells")
+colonnes_meta       <- c("sample", "timepoint", "macaque")
+marqueurs_exclus <- c("CD45RA", "CD197", "CD62L", "CD95", "CD127",
+                      "FoxP3", "CD279", "CD185", "CD195", "CD107a")
+
+stopifnot(all(marqueurs_exclus %in% colnames(data)))
+
+cleaned_data <- downsampled_data[, !colnames(downsampled_data) %in%
+                                   c(colonnes_techniques, colonnes_meta, marqueurs_exclus)]
+
+# Tous les marqueurs biologiques, pour colorer les cartes
+marqueurs_viz <- setdiff(colnames(downsampled_data), c(colonnes_techniques, colonnes_meta))
 
 # ------------------------------------------------------------------------------
 # 3. CONTRÔLE QUALITÉ
@@ -125,7 +131,7 @@ saveRDS(res, "./03_results/res_tSNE_UMAP.rds")
 # 5. FIGURES
 # ------------------------------------------------------------------------------
 theme_carte <- theme_bw() + theme(aspect.ratio = 1, panel.grid = element_blank())
-marqueurs <- colnames(cleaned_data)
+marqueurs <- marqueurs_viz
 
 # 5.1 Expression de chaque marqueur sur la carte par timepoint
 for (methode in c("UMAP", "tSNE")) {
