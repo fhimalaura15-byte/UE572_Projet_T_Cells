@@ -8,7 +8,7 @@ library(ggplot2)
 library(Rtsne)
 library(uwot)
 library(dplyr)
-
+library(pheatmap)
 
 # 1. Charger tous les fichiers FCS du dossier
 fcs_files <- list.files("./02_data", pattern = "\\.fcs$", full.names = TRUE)
@@ -36,6 +36,9 @@ for (i in 1:length(transformed_flowset)) {
   sample_data$sample <- sample_name
   data <- rbind(data, sample_data)
 }
+
+colnames(data)[seq_along(marker_names)] <- marker_names   #changer noms ds colonnes par les marqueurs
+
 
 # 2.MÉTADONNÉES, DOWN-SAMPLING & TRI DES COLONNES ---
 
@@ -144,16 +147,27 @@ ggplot(downsampled_data, aes(x = tSNE_1, y = tSNE_2, color=cluster)) +
         panel.grid.major = element_blank(),
         panel.grid.minor = element_blank())
 
+#tableau des pourventages 
+tab  <- table(downsampled_data$condition, downsampled_data$cluster)
+prop <- prop.table(tab, margin = 1) * 100
+prop <- prop[, order(as.numeric(colnames(prop)))]  #cluster dans l'ordre croissant
 
+#installer pheatmap sii pas deja fait 
+pheatmap(prop,
+         cluster_rows = FALSE,
+         scale = "column",
+         angle_col = 0,
+         fontsize_col = 7,
+         border_color = NA)
 
+marq <- aggregate(cleaned_data, by = list(cluster = downsampled_data$cluster), FUN = median)
+rownames(marq) <- marq$cluster
+marq$cluster <- NULL
 
-
-
-
-
-
-
-
-
-
-
+pheatmap(t(as.matrix(marq)),        # t() : marqueurs en lignes, clusters en colonnes
+         color = colorRampPalette(c("lightyellow", "yellow", "orange", "red", "darkred"))(100),
+         cutree_cols = 6,           # métaclusters sur les colonnes (= les clusters)
+         border_color = NA,
+         angle_col = 0,             # numéros de clusters droits
+         fontsize_row = 9,
+         fontsize_col = 8)
