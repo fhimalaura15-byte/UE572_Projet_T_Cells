@@ -2,13 +2,14 @@
 # UE 5BM572 - Projet T cells 
 # Script 2 : Heatmap CellVizR
 # ==============================================================================
+install.packages('coin')
 library(CellVizR)
 library(ggplot2)
 library(pheatmap)
 library(gridExtra)
 
 # ------------------------------------------------------------------------------
-# 1. IMPORT & RECONSTITUTION DE L'OBJET CellVizR 
+# 1. IMPORT & CLUSTERING (50 CLUSTERS SUR 20 MARQUEURS FONCTIONNELS)
 # ------------------------------------------------------------------------------
 fcs_files <- list.files("./02_data", pattern = "\\.fcs$",
                         full.names = TRUE, recursive = TRUE)
@@ -17,7 +18,6 @@ marqueurs_techniques <- c("Cell_length", "Dead", "Beads", "Cells", "Time")
 marqueurs_exclus     <- c("CD45RA", "CD197", "CD62L", "CD95", "CD127",
                           "FoxP3", "CD279", "CD185", "CD195", "CD107a")
 
-# Import (target.percent = 0.025 donne ~25 000 cellules comme ton Script 1)
 set.seed(123)
 DataCell <- import(fcs_files,
                    filetype = "fcs",
@@ -26,7 +26,6 @@ DataCell <- import(fcs_files,
                    d.method = "uniform",
                    parameters.method = list("target.percent" = 0.025))
 
-# Métadonnées (individual, condition, timepoint)
 metadata <- data.frame(individual = gsub("\\.fcs$", "", basename(fcs_files)))
 metadata$condition <- sapply(strsplit(metadata$individual, "_"), function(x) x[1])
 metadata$timepoint <- sapply(strsplit(metadata$individual, "_"), function(x) x[1])
@@ -34,7 +33,6 @@ rownames(metadata) <- metadata$individual
 
 DataCell <- assignMetadata(DataCell, metadata = metadata)
 
-# UMAP et Clustering (50 clusters)
 set.seed(123)
 DataCell <- generateManifold(DataCell, method = "UMAP")
 
@@ -46,16 +44,13 @@ DataCell <- identifyClusters(DataCell,
                              iter.max = 100)
 
 # ------------------------------------------------------------------------------
-# 2. HEATMAPS & MÉTA-CLUSTERS 
+# 2. HEATMAPS D'EXPRESSION (50 CLUSTERS & DÉCOUPAGES EN MÉTA-CLUSTERS)
 # ------------------------------------------------------------------------------
-# Heatmap simple des 50 clusters
 hm.exp <- plotHmExpressions(DataCell)
-
 pdf("./03_results/07_heatmap_expressions_CellVizR.pdf", width = 14, height = 10)
 gridExtra::grid.arrange(hm.exp)
 dev.off()
 
-# Heatmaps avec méta-clusters (6, 8, 10)
 for (k in c(6, 8, 10)) {
   hm.meta <- plotHmExpressions(DataCell, metaclusters = k)
   pdf(paste0("./03_results/08_heatmap_", k, "_metaclusters.pdf"), width = 14, height = 10)
@@ -64,7 +59,7 @@ for (k in c(6, 8, 10)) {
 }
 
 # ------------------------------------------------------------------------------
-# 3. ABONDANCE PAR TIMEPOINT & MDS 
+# 3. ABONDANCE PAR TIMEPOINT & MDS DES ÉCHANTILLONS
 # ------------------------------------------------------------------------------
 ordre_timepoints <- function(tp) {
   tp <- unique(tp)
@@ -75,17 +70,14 @@ ordre_timepoints <- function(tp) {
 DataCell@metadata$timepoint <- factor(DataCell@metadata$timepoint,
                                       levels = ordre_timepoints(DataCell@metadata$timepoint))
 
-# Nombre de cellules par cluster
 p <- plotClustersCounts(DataCell, clusters = NULL, sort = TRUE)
 pdf("./03_results/09_nombre_cellules_par_cluster.pdf", width = 14, height = 8)
 print(p)
 dev.off()
 
-# Extraction de la matrice d'abondance (%)
 abondance <- DataCell@matrix.abundance
 write.csv(abondance, "./03_results/10_matrice_abondance_pourcentages.csv")
 
-# Boxplots d'abondance (%) par timepoint pour chaque cluster
 pdf("./03_results/11_abondance_par_timepoint.pdf", width = 10, height = 6)
 for (cl in as.character(1:50)) {
   print(plotBoxplot(DataCell,
@@ -93,11 +85,10 @@ for (cl in as.character(1:50)) {
                     samples = NULL,
                     value.y = "percentage",
                     observation = "timepoint",
-                    test.statistics = "wilcox.test")) # plus adapté que t.test pour n = 5 macaques
+                    test.statistics = "wilcox.test"))
 }
 dev.off()
 
-# MDS des échantillons selon le timepoint
 p_mds <- plotMDS(DataCell,
                  levels = "samples",
                  condition.samples = "timepoint",
@@ -109,81 +100,132 @@ print(p_mds)
 dev.off()
 
 # ------------------------------------------------------------------------------
-# 4. MÉTACLUSTERS : fusion, statistiques, figures
+# 4. CONTRÔLE QUALITÉ DES 50 CLUSTERS (TAILLE & UNIFORMITÉ PHÉNOTYPIQUE)
 # ------------------------------------------------------------------------------
-groupes <- list(
-  M1_IL4_IL10        = c(14, 46, 48, 40, 28),
-  M2_HLADR_IL4       = c(34, 17, 24, 41),
-  M3_Bcl2high        = c(12, 39, 10, 2, 43, 21, 35),
-  M4_nonactive_Bcl2  = c(26, 9, 19, 15, 27, 11, 31, 33, 37),
-  M5_nonactive_GzmB  = c(4, 16, 50, 42, 13, 25, 22),
-  M6_effecteurs_GzmB = c(6, 8, 36, 29, 23),
-  M8_signal_faible   = c(18, 5, 45, 30, 7, 44, 20, 49, 38, 1, 47, 3)
-)   # le cluster 32 (proliferative) est seul : il reste sous le nom "32"
+pdf("./03_results/13_QC_small_clusters.pdf", width = 10, height = 6)
+QCS <- QCSmallClusters(DataCell, th.size = 50, plot.device = TRUE)
+dev.off()
 
-for (nom in names(groupes)) {
+pdf("./03_results/14_QC_uniform_clusters.pdf", width = 12, height = 8)
+QCU <- QCUniformClusters(DataCell, uniform.test = "both", th.pvalue = 0.05, th.IQR = 2, plot.device = TRUE)
+dev.off()
+
+write.csv(QCS, "./03_results/13_QC_small_clusters.csv")
+write.csv(QCU, "./03_results/14_QC_uniform_clusters.csv")
+
+# Point de sauvegarde avant fusion (indispensable pour ne pas fusionner 2 fois)
+saveRDS(DataCell, "./03_results/DataCell_50clusters.rds")
+
+# ------------------------------------------------------------------------------
+# 5. FUSION EN 8 MÉTA-CLUSTERS NOMMÉS & STATISTIQUES PRIME / BOOST
+# ------------------------------------------------------------------------------
+metaclusters_def <- list(
+  "Actif Secr"     = c(14, 46, 48, 40, 28),
+  "Actif non-Secr" = c(34, 17, 24, 41),
+  "Memory"      = c(12, 39, 10, 2, 43, 21, 35),
+  "Quiescent-surv" = c(26, 9, 19, 15, 27, 11, 31, 33, 37),
+  "Quiescent-act"  = c(4, 16, 50, 42, 13, 25, 22),
+  "Cytotoxic"      = c(6, 8, 36, 29, 23),
+  "Proliferative"  = c(32),
+  "Rest"           = c(18, 5, 45, 30, 7, 44, 20, 49, 38, 1, 47, 3)
+)
+
+for (nom_mc in names(metaclusters_def)) {
   DataCell <- createMetaclusters(DataCell,
-                                 clusters = as.character(groupes[[nom]]),
-                                 metacluster.name = nom)
+                                 clusters = as.character(metaclusters_def[[nom_mc]]),
+                                 metacluster.name = nom_mc)
 }
 
-# Tes noms de métaclusters (de 1 à 8)
-noms <- c("M1_IL4_IL10"        = "Actif Secr",
-          "M2_HLADR_IL4"       = "Actif non-Secr",
-          "M3_Bcl2high"        = "Mem",
-          "M4_nonactive_Bcl2"  = "Quiescent-surv",
-          "M5_nonactive_GzmB"  = "Quiescent-act",
-          "M6_effecteurs_GzmB" = "Cytotoxic",
-          "32"                 = "Proliferative",
-          "M8_signal_faible"   = "Rest")
-
-# Statistiques : chaque timepoint contre BPD19
-comparaisons <- c("PPD03", "PPD08", "PPD14", "PPD57", "PBD03", "PBD08", "PBD14", "PBD28")
-
+ordre_mc <- names(metaclusters_def)
 DataCell@statistic <- data.frame()
-ref <- selectSamples(DataCell, timepoint = "BPD19")
 
-for (tp in comparaisons) {
+# A. Cinétique globale vs Baseline (BPD19)
+tps_post <- c("PPD03", "PPD08", "PPD14", "PPD57", "PBD03", "PBD08", "PBD14", "PBD28")
+for (tp in tps_post) {
   DataCell <- computeStatistics(DataCell,
                                 condition = selectSamples(DataCell, timepoint = tp),
-                                ref.condition = ref,
+                                ref.condition = selectSamples(DataCell, timepoint = "BPD19"),
                                 comparison = paste0(tp, " vs. BPD19"),
-                                test.statistics = "t.test",
+                                test.statistics = "wilcox.test",
                                 paired = FALSE)
 }
 
-# 13. Heatmap des statistiques (métaclusters en lignes, texte horizontal)
-stats <- DataCell@statistic
-stats$meta  <- factor(noms[as.character(stats$clusters)], levels = rev(unname(noms)))
-stats$tp    <- factor(sub(" vs\\. BPD19", "", stats$comparison), levels = comparaisons)
-stats$signe <- -log10(stats$pvalue) * sign(stats$lfc)
-stats$label <- paste0(round(stats$lfc, 1), ifelse(stats$pvalue < 0.05, "*", ""))
+# B. Effet propre du Boost vs Pré-Boost (PPD57)
+tps_boost <- c("PBD03", "PBD08", "PBD14", "PBD28")
+for (tp in tps_boost) {
+  DataCell <- computeStatistics(DataCell,
+                                condition = selectSamples(DataCell, timepoint = tp),
+                                ref.condition = selectSamples(DataCell, timepoint = "PPD57"),
+                                comparison = paste0(tp, " vs. PPD57"),
+                                test.statistics = "wilcox.test",
+                                paired = FALSE)
+}
 
-p <- ggplot(stats, aes(x = tp, y = meta, fill = signe)) +
-  geom_tile(color = "white") +
-  geom_text(aes(label = label), size = 3.5) +
-  scale_fill_gradient2(low = "#E69F00", mid = "white", high = "#2166AC", midpoint = 0,
-                       name = "Sens et force\n(-log10 p signé)") +
-  labs(x = "Timepoint (comparé à BPD19)", y = NULL,
-       caption = "Chiffre = log2(fold-change) de l'abondance ; * = p < 0,05 (non corrigé)") +
-  theme_minimal() +
-  theme(axis.text = element_text(size = 11), panel.grid = element_blank())
-ggsave("./03_results/13_stats_heatmap_metaclusters.png", p, width = 9, height = 5, dpi = 300)
+# C. Comparaison directe Boost vs Prime aux jours équivalents (J03, J08, J14)
+for (j in c("03", "08", "14")) {
+  DataCell <- computeStatistics(DataCell,
+                                condition = selectSamples(DataCell, timepoint = paste0("PBD", j)),
+                                ref.condition = selectSamples(DataCell, timepoint = paste0("PPD", j)),
+                                comparison = paste0("PBD", j, " vs. PPD", j),
+                                test.statistics = "wilcox.test",
+                                paired = FALSE)
+}
 
-# 14. Volcanos
-pdf("./03_results/14_volcanos_metaclusters.pdf", width = 7, height = 7)
-for (tp in comparaisons) {
-  print(plotVolcano(DataCell, comparison = paste0(tp, " vs. BPD19"),
+write.csv(DataCell@statistic, "./03_results/15_tableau_statistiques_metaclusters.csv", row.names = FALSE)
+
+# ------------------------------------------------------------------------------
+# 6. VISUALISATIONS FINALES (3 HEATMAPS STATS, VOLCANOS, BOXPLOTS)
+# ------------------------------------------------------------------------------
+plot_stat_hm <- function(sub_df, motif_x, ordre_x, titre, fichier, w) {
+  sub_df$meta  <- factor(as.character(sub_df$clusters), levels = rev(ordre_mc))
+  sub_df$x_lab <- factor(sub(motif_x, "", sub_df$comparison), levels = ordre_x)
+  sub_df$score <- -log10(sub_df$pvalue) * sign(sub_df$lfc)
+  sub_df$texte <- paste0(round(sub_df$lfc, 1), ifelse(sub_df$pvalue < 0.05, "*", ""))
+  
+  g <- ggplot(sub_df, aes(x = x_lab, y = meta, fill = score)) +
+    geom_tile(color = "white", linewidth = 0.7) +
+    geom_text(aes(label = texte), size = 3.8) +
+    scale_fill_gradient2(low = "#E69F00", mid = "white", high = "#2166AC", midpoint = 0,
+                         name = "-log10(p) signé") +
+    labs(title = titre, x = NULL, y = NULL,
+         caption = "Valeur = log2(Fold-Change) ; * = p < 0,05 (test de Wilcoxon)") +
+    theme_minimal() +
+    theme(axis.text.x = element_text(size = 10.5, angle = 20, hjust = 1),
+          axis.text.y = element_text(size = 11),
+          plot.title = element_text(face = "bold", size = 12),
+          panel.grid = element_blank())
+  ggsave(fichier, g, width = w, height = 5.2, dpi = 300)
+}
+
+plot_stat_hm(DataCell@statistic[grepl("vs\\. BPD19$", DataCell@statistic$comparison), ],
+             " vs\\. BPD19", tps_post,
+             "Cinétique globale par rapport à la baseline (BPD19)",
+             "./03_results/16A_stats_vs_BPD19.png", w = 9.5)
+
+plot_stat_hm(DataCell@statistic[grepl("vs\\. PPD57$", DataCell@statistic$comparison), ],
+             " vs\\. PPD57", tps_boost,
+             "Effet propre du Boost par rapport à l'état pré-Boost (PPD57)",
+             "./03_results/16B_stats_Boost_vs_PPD57.png", w = 7)
+
+plot_stat_hm(DataCell@statistic[grepl("vs\\. PPD(03|08|14)$", DataCell@statistic$comparison), ],
+             "", c("PBD03 vs. PPD03", "PBD08 vs. PPD08", "PBD14 vs. PPD14"),
+             "Comparaison directe Boost vs. Prime à temps équivalent",
+             "./03_results/16C_stats_Boost_vs_Prime.png", w = 7)
+
+pdf("./03_results/17_volcanos_metaclusters.pdf", width = 7, height = 7)
+for (comp in unique(DataCell@statistic$comparison)) {
+  print(plotVolcano(DataCell, comparison = comp,
                     th.pv = 1.3, th.fc = 1.5, plot.text = TRUE))
 }
 dev.off()
 
-# 15. Boxplots par métacluster
-pdf("./03_results/15_boxplots_metaclusters.pdf", width = 10, height = 6)
-for (cl in names(noms)) {
-  print(plotBoxplot(DataCell, clusters = cl, samples = NULL,
+pdf("./03_results/18_boxplots_metaclusters.pdf", width = 10, height = 6)
+for (nom_mc in ordre_mc) {
+  print(plotBoxplot(DataCell, clusters = nom_mc, samples = NULL,
                     value.y = "percentage", observation = "timepoint",
                     test.statistics = "wilcox.test") +
-          ggplot2::labs(title = noms[cl]))
+          ggplot2::labs(title = nom_mc))
 }
 dev.off()
+
+saveRDS(DataCell, "./03_results/DataCell_metaclusters_final.rds")
