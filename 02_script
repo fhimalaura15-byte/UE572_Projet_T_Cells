@@ -1,6 +1,6 @@
 # ==============================================================================
 # UE 5BM572 - Projet T cells 
-# Script 2 : Heatmap CellVizR
+# Script 2
 # ==============================================================================
 library(CellVizR)
 library(ggplot2)
@@ -62,3 +62,48 @@ for (k in c(6, 8, 10)) {
   gridExtra::grid.arrange(hm.meta)
   dev.off()
 }
+
+# ------------------------------------------------------------------------------
+# 3. ABONDANCE PAR TIMEPOINT & MDS 
+# ------------------------------------------------------------------------------
+ordre_timepoints <- function(tp) {
+  tp <- unique(tp)
+  prefixe <- factor(substr(tp, 1, 3), levels = c("BPD", "PPD", "PBD"))
+  jour <- as.numeric(gsub("\\D", "", tp))
+  tp[order(prefixe, jour)]
+}
+DataCell@metadata$timepoint <- factor(DataCell@metadata$timepoint,
+                                      levels = ordre_timepoints(DataCell@metadata$timepoint))
+
+# Nombre de cellules par cluster
+p <- plotClustersCounts(DataCell, clusters = NULL, sort = TRUE)
+pdf("./03_results/09_nombre_cellules_par_cluster.pdf", width = 14, height = 8)
+print(p)
+dev.off()
+
+# Extraction de la matrice d'abondance (%)
+abondance <- DataCell@matrix.abundance
+write.csv(abondance, "./03_results/10_matrice_abondance_pourcentages.csv")
+
+# Boxplots d'abondance (%) par timepoint pour chaque cluster
+pdf("./03_results/11_abondance_par_timepoint.pdf", width = 10, height = 6)
+for (cl in as.character(1:50)) {
+  print(plotBoxplot(DataCell,
+                    clusters = cl,
+                    samples = NULL,
+                    value.y = "percentage",
+                    observation = "timepoint",
+                    test.statistics = "wilcox.test")) # plus adapté que t.test pour n = 5 macaques
+}
+dev.off()
+
+# MDS des échantillons selon le timepoint
+p_mds <- plotMDS(DataCell,
+                 levels = "samples",
+                 condition.samples = "timepoint",
+                 clusters = NULL,
+                 samples = NULL,
+                 plot.text = TRUE)
+pdf("./03_results/12_MDS_echantillons.pdf", width = 8, height = 7)
+print(p_mds)
+dev.off()
