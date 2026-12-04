@@ -2,13 +2,15 @@ setwd("C:/Ce qui touche à R/Mes scripts/2026_M2_TpCyto")
 
 dir.create("./03_results", showWarnings = FALSE)
 
-
+install.packages("devtools")
+devtools::install_github("tchitchek-lab/CellVizR")
 library(flowCore)
 library(ggplot2)
 library(Rtsne)
 library(uwot)
 library(dplyr)
 library(pheatmap)
+library(CellVizR)
 
 # 1. Charger tous les fichiers FCS du dossier
 fcs_files <- list.files("./02_data", pattern = "\\.fcs$", full.names = TRUE)
@@ -164,10 +166,13 @@ marq <- aggregate(cleaned_data, by = list(cluster = downsampled_data$cluster), F
 rownames(marq) <- marq$cluster
 marq$cluster <- NULL
 
-pheatmap(t(as.matrix(marq)),        # t() : marqueurs en lignes, clusters en colonnes
+pheatmap(t(as.matrix(marq)),
          color = colorRampPalette(c("lightyellow", "yellow", "orange", "red", "darkred"))(100),
-         cutree_cols = 6,           # métaclusters sur les colonnes (= les clusters)
+         cutree_cols = 6,
+         cellwidth = 16,       # largeur d'une case en pixels
+         cellheight = 16,      # même valeur = cases carrées
          border_color = NA,
-         angle_col = 0,             # numéros de clusters droits
-         fontsize_row = 9,
-         fontsize_col = 8)
+         angle_col = 0,        # numéros de clusters droits
+         fontsize_row = 10,
+         fontsize_col = 9,
+     )
