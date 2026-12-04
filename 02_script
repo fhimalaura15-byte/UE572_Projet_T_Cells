@@ -107,3 +107,25 @@ p_mds <- plotMDS(DataCell,
 pdf("./03_results/12_MDS_echantillons.pdf", width = 8, height = 7)
 print(p_mds)
 dev.off()
+
+# ---------------------------------
+# 4. CONTRÔLE QUALITÉ DES CLUSTERS 
+# ---------------------------------
+pdf("./03_results/13_QC_small_clusters.pdf", width = 10, height = 6)
+QCS <- QCSmallClusters(DataCell,
+                       th.size = 50,
+                       plot.device = TRUE)
+dev.off()
+
+pdf("./03_results/14_QC_uniform_clusters.pdf", width = 12, height = 8)
+QCU <- QCUniformClusters(DataCell,
+                         uniform.test = "both",
+                         th.pvalue = 0.05,
+                         th.IQR = 2,
+                         plot.device = TRUE)
+dev.off()
+
+# Sauvegarde des tableaux QC et de l'objet final
+write.csv(QCS, "./03_results/13_QC_small_clusters.csv")
+write.csv(QCU, "./03_results/14_QC_uniform_clusters.csv")
+saveRDS(DataCell, "./03_results/DataCell_clusters.rds")
